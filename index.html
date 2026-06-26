@@ -1,1 +1,339 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>두근두근 PDF 카드게임 🎀</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- PDF.js 라이브러리 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script>
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    </script>
+    
+    <style>
+        /* 귀여운 폰트 불러오기 (주아체, 나눔펜스크립트) */
+        @import url('https://fonts.googleapis.com/css2?family=Jua&family=Nanum+Pen+Script&display=swap');
 
+        body {
+            font-family: 'Jua', sans-serif;
+            /* 솜사탕 같은 귀여운 파스텔 그라데이션 배경 */
+            background: linear-gradient(135deg, #ffe2e2 0%, #fff0f0 50%, #e2f0ff 100%);
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            margin: 0;
+            color: #444;
+        }
+
+        .handwriting {
+            font-family: 'Nanum Pen Script', cursive;
+        }
+
+        /* 카드 컨테이너 배치 - 노트북에서 큼직하게 보이도록 크기 확대 */
+        .card-container {
+            position: relative;
+            width: 90vw;
+            max-width: 600px;
+            height: 70vh;
+            max-height: 850px;
+            perspective: 2000px;
+        }
+
+        /* 카드 기본 스타일 (둥글고 귀여운 느낌) */
+        .card-base {
+            width: 100%;
+            height: 100%;
+            border-radius: 30px;
+            box-shadow: 0 20px 40px -10px rgba(255, 143, 175, 0.4), 
+                        0 0 15px rgba(255, 255, 255, 0.8);
+            border: 8px solid #ffffff;
+            background-color: #fff;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            position: absolute;
+            top: 0;
+            left: 0;
+            overflow: hidden;
+            transition: transform 0.3s ease;
+        }
+
+        /* 카드 안에 들어가는 PDF 이미지 */
+        .card-image {
+            width: 100%;
+            height: 100%;
+            object-fit: contain; /* 원본 비율 유지 */
+            border-radius: 20px;
+            background-color: #fcfcfc;
+        }
+
+        /* 드로우 애니메이션: 부드럽게 위에서 떨어지는 모션 */
+        @keyframes drawIn {
+            0% { transform: translateY(-50px) scale(0.8) rotate(-5deg); opacity: 0; }
+            100% { transform: translateY(0) scale(1) rotate(0deg); opacity: 1; }
+        }
+        .animate-draw {
+            animation: drawIn 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+        }
+
+        /* 셔플 고속 셰이킹 애니메이션 */
+        @keyframes shuffleShake {
+            0%, 100% { transform: translate(0, 0) rotate(0); }
+            25% { transform: translate(-10px, 5px) rotate(-3deg); }
+            50% { transform: translate(10px, -5px) rotate(3deg); }
+            75% { transform: translate(-5px, -10px) rotate(-1deg); }
+        }
+        .shuffling {
+            animation: shuffleShake 0.3s infinite;
+        }
+
+        /* 둥실둥실 애니메이션 (대기 화면 용) */
+        @keyframes float {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-15px); }
+        }
+        .animate-float {
+            animation: float 3s ease-in-out infinite;
+        }
+
+        /* 귀여운 젤리 버튼 */
+        .btn-jelly {
+            background: linear-gradient(to bottom, #ff8da1, #ff6b8b);
+            color: white;
+            border: 4px solid #fff;
+            box-shadow: 0 10px 20px rgba(255, 107, 139, 0.3), inset 0 -4px 0 rgba(0,0,0,0.1);
+            transition: all 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+            text-shadow: 1px 1px 2px rgba(0,0,0,0.2);
+        }
+        .btn-jelly:hover:not(:disabled) {
+            transform: translateY(-5px) scale(1.05);
+            box-shadow: 0 15px 25px rgba(255, 107, 139, 0.4), inset 0 -4px 0 rgba(0,0,0,0.1);
+        }
+        .btn-jelly:active:not(:disabled) {
+            transform: translateY(2px) scale(0.98);
+            box-shadow: 0 5px 10px rgba(255, 107, 139, 0.3), inset 0 -1px 0 rgba(0,0,0,0.1);
+        }
+        .btn-jelly:disabled {
+            background: #d1d5db;
+            cursor: not-allowed;
+            box-shadow: none;
+            transform: none;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- [1. 로딩 화면] : 시작하자마자 파일 불러오기 -->
+    <div id="loading-screen" class="flex flex-col items-center justify-center w-full h-full p-6 text-center">
+        <div class="text-7xl mb-6 animate-bounce">📦</div>
+        <h2 class="text-4xl text-rose-500 animate-pulse drop-shadow-sm">카드를 예쁘게 준비하고 있어요...</h2>
+        <p class="text-gray-500 mt-4 text-xl">잠시만 기다려주세요 🧸</p>
+    </div>
+
+    <!-- [2. 표지 대기 화면] -->
+    <div id="cover-screen" class="hidden flex-col items-center justify-center w-full h-full p-4">
+        <h1 class="text-4xl md:text-5xl text-rose-500 mb-6 drop-shadow-md text-center">✨ 준비 완료! ✨</h1>
+        
+        <div class="card-container mb-8">
+            <!-- 장식용 뒤쪽 카드들 -->
+            <div class="card-base" style="transform: rotate(-6deg) translate(-10px, 10px); background: #ffe4e6;"></div>
+            <div class="card-base" style="transform: rotate(4deg) translate(10px, 5px); background: #fce7f3;"></div>
+            
+            <!-- 표지 카드 (PDF 1페이지) -->
+            <div class="card-base z-10 animate-float" id="cover-card">
+                <img id="cover-image" class="card-image" src="" alt="표지 이미지">
+            </div>
+        </div>
+
+        <button id="btn-shuffle" class="btn-jelly px-10 py-4 rounded-full text-2xl flex items-center gap-3">
+            🃏 카드 예쁘게 섞고 시작하기
+        </button>
+    </div>
+
+    <!-- [3. 게임 플레이 화면] -->
+    <div id="game-screen" class="hidden flex-col items-center justify-center w-full h-full p-4">
+        <div class="card-container mb-6" id="play-container">
+            <!-- 렌더링 될 플레이 카드 영역 -->
+            <div class="card-base animate-draw" id="play-card">
+                <img id="play-image" class="card-image" src="" alt="플레이 카드 이미지">
+            </div>
+        </div>
+
+        <!-- 카운터 -->
+        <div class="text-center mb-6">
+            <div class="text-rose-400 font-bold mb-1 text-lg bg-white/80 px-4 py-1 rounded-full shadow-sm inline-block">진행 상황</div>
+            <div class="text-3xl text-rose-600 drop-shadow-sm" id="draw-counter">
+                남은 카드: - / -
+            </div>
+        </div>
+
+        <!-- 조작 버튼 -->
+        <div class="flex gap-4">
+            <button id="btn-draw" class="btn-jelly px-8 py-4 rounded-full text-2xl min-w-[200px]">
+                💖 다음 카드 뽑기
+            </button>
+            <button id="btn-reset" class="btn-jelly px-8 py-4 rounded-full text-2xl hidden min-w-[200px]" style="background: linear-gradient(to bottom, #60a5fa, #3b82f6); box-shadow: 0 10px 20px rgba(59, 130, 246, 0.3), inset 0 -4px 0 rgba(0,0,0,0.1);">
+                🔄 처음부터 다시 하기
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // 전역 상태 변수
+        let pdfImages = []; // 0번 인덱스 = 표지, 1번부터 = 카드 덱
+        let playDeck = [];  // 게임 진행을 위해 셔플될 덱
+        let currentIndex = 0;
+
+        // DOM 요소
+        const loadingScreen = document.getElementById('loading-screen');
+        const coverScreen = document.getElementById('cover-screen');
+        const gameScreen = document.getElementById('game-screen');
+        
+        const coverImageEl = document.getElementById('cover-image');
+        const playImageEl = document.getElementById('play-image');
+        const playCardEl = document.getElementById('play-card');
+        
+        const btnShuffle = document.getElementById('btn-shuffle');
+        const btnDraw = document.getElementById('btn-draw');
+        const btnReset = document.getElementById('btn-reset');
+        const drawCounter = document.getElementById('draw-counter');
+
+        // [핵심 변경사항] 서버에서 cards.pdf를 자동으로 불러오는 함수
+        async function loadDefaultPDF() {
+            try {
+                // 1. 같은 폴더에 있는 'cards.pdf' 다운로드 시도
+                const response = await fetch('cards.pdf');
+                
+                if (!response.ok) {
+                    throw new Error('PDF 파일을 찾을 수 없습니다.');
+                }
+                
+                const arrayBuffer = await response.arrayBuffer();
+                const pdf = await pdfjsLib.getDocument({data: arrayBuffer}).promise;
+                pdfImages = [];
+
+                // 2. PDF를 이미지로 변환
+                for (let i = 1; i <= pdf.numPages; i++) {
+                    const page = await pdf.getPage(i);
+                    const viewport = page.getViewport({ scale: 2.0 });
+                    const canvas = document.createElement('canvas');
+                    const ctx = canvas.getContext('2d');
+                    canvas.width = viewport.width;
+                    canvas.height = viewport.height;
+
+                    await page.render({ canvasContext: ctx, viewport: viewport }).promise;
+                    pdfImages.push(canvas.toDataURL('image/jpeg', 0.85));
+                }
+
+                if (pdfImages.length < 2) {
+                    alert('앗! 2쪽 이상의 PDF 파일이 필요해요 😢');
+                    return;
+                }
+
+                // 3. 파싱 성공 -> 표지 화면 세팅
+                coverImageEl.src = pdfImages[0];
+                loadingScreen.classList.add('hidden');
+                loadingScreen.classList.remove('flex');
+                coverScreen.classList.remove('hidden');
+                coverScreen.classList.add('flex');
+
+            } catch (error) {
+                console.error('PDF 불러오기 오류:', error);
+                loadingScreen.innerHTML = `
+                    <div class="text-7xl mb-6">🚨</div>
+                    <h2 class="text-3xl text-rose-500 mb-4">카드를 불러올 수 없어요!</h2>
+                    <p class="text-gray-600">index.html 파일과 같은 폴더에<br><strong>cards.pdf</strong> 파일이 있는지 확인해주세요!</p>
+                `;
+            }
+        }
+
+        // 페이지가 열리자마자 PDF 불러오기 시작
+        window.addEventListener('DOMContentLoaded', loadDefaultPDF);
+
+        // 배열 셔플 함수 (Fisher-Yates)
+        function getShuffledDeck() {
+            const arr = [...pdfImages.slice(1)];
+            for (let i = arr.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [arr[i], arr[j]] = [arr[j], arr[i]];
+            }
+            return arr;
+        }
+
+        // 카드 섞고 게임 시작
+        btnShuffle.addEventListener('click', () => {
+            const coverCard = document.getElementById('cover-card');
+            coverCard.classList.add('shuffling');
+            btnShuffle.innerText = "예쁘게 섞는 중... 🃏";
+            btnShuffle.disabled = true;
+
+            setTimeout(() => {
+                playDeck = getShuffledDeck();
+                currentIndex = 0;
+                
+                coverScreen.classList.add('hidden');
+                coverScreen.classList.remove('flex');
+                gameScreen.classList.remove('hidden');
+                gameScreen.classList.add('flex');
+                
+                coverCard.classList.remove('shuffling');
+                btnShuffle.innerText = "🃏 카드 예쁘게 섞고 시작하기";
+                btnShuffle.disabled = false;
+
+                drawCard(); // 시작하자마자 첫 카드 뽑기
+            }, 1000);
+        });
+
+        // 새로운 카드 뽑기 연출
+        function drawCard() {
+            if (currentIndex >= playDeck.length) return;
+
+            // 애니메이션 재시작을 위해 클래스 제거 후 재추가
+            playCardEl.classList.remove('animate-draw');
+            void playCardEl.offsetWidth; // 리플로우 강제 트리거 (애니메이션 리셋)
+            playCardEl.classList.add('animate-draw');
+
+            // 이미지 변경
+            playImageEl.src = playDeck[currentIndex];
+            
+            currentIndex++;
+            updateCounter();
+
+            // 카드를 모두 뽑았을 때
+            if (currentIndex === playDeck.length) {
+                btnDraw.classList.add('hidden');
+                btnReset.classList.remove('hidden');
+            }
+        }
+
+        // 카운터 업데이트
+        function updateCounter() {
+            const remaining = playDeck.length - currentIndex;
+            drawCounter.innerText = `남은 카드: ${remaining} / ${playDeck.length}`;
+        }
+
+        // 다음 카드 버튼
+        btnDraw.addEventListener('click', drawCard);
+
+        // 다시 처음부터 세팅 (다시 셔플하고 표지 화면으로)
+        btnReset.addEventListener('click', () => {
+            btnDraw.classList.remove('hidden');
+            btnReset.classList.add('hidden');
+            
+            gameScreen.classList.add('hidden');
+            gameScreen.classList.remove('flex');
+            
+            // 처음 표지 화면으로 돌려보내기
+            coverScreen.classList.remove('hidden');
+            coverScreen.classList.add('flex');
+        });
+
+    </script>
+</body>
+</html>
